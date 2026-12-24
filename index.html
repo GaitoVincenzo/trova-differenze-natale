@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Trova le Differenze di Natale</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-tap-highlight-color: transparent; }
+  body {
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: radial-gradient(circle at top, #1b3b6f 0%, #0d1b2a 100%);
+    color: #fff;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    padding: 10px;
+  }
+  #snow-container { position: fixed; inset: 0; pointer-events: none; z-index: 1; overflow: hidden; }
+  .snowflake {
+    position: absolute; top: -20px; color: #fff; opacity: 0.8;
+    animation: fall linear infinite;
+  }
+  @keyframes fall {
+    to { transform: translateY(110vh) rotate(360deg); }
+  }
+  .container {
+    position: relative; z-index: 2; width: 100%; max-width: 720px;
+    background: rgba(255, 255, 255, 0.1); backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 18px;
+    padding: 14px; box-shadow: 0 12px 32px rgba(0,0,0,0.4);
+  }
+  header { text-align: center; margin-bottom: 10px; }
+  h1 { font-size: clamp(1.3rem, 4vw, 1.8rem); text-shadow: 0 2px 6px rgba(0,0,0,0.5); }
+  .hud {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+    gap: 8px; background: rgba(0,0,0,0.3); padding: 8px 12px; border-radius: 12px;
+    font-size: 0.9rem; font-weight: bold; margin-bottom: 10px;
+  }
+  .hud span { display: flex; align-items: center; gap: 4px; }
+  .controls { display: flex; gap: 8px; justify-content: center; margin-top: 10px; flex-wrap: wrap; }
+  button {
+    border: none; border-radius: 10px; padding: 10px 18px; font-size: 0.95rem;
+    font-weight: bold; cursor: pointer; transition: transform 0.1s, opacity 0.2s;
+    color: #fff; box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+  }
+  button:active { transform: scale(0.95); }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn-start { background: linear-gradient(135deg, #d62828, #a4161a); font-size: 1.1rem; padding: 12px 28px; }
+  .btn-hint { background: linear-gradient(135deg, #f77f00, #d65a00); }
+  .btn-restart { background: linear-gradient(135deg, #2a9d8f, #1d7066); }
+  .boards {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+  }
+  @media (max-width: 560px) { .boards { grid-template-columns: 1fr; } }
+  .scene-wrapper {
+    background: rgba(255,255,255,0.08); border-radius: 12px; padding: 6px;
+    border: 2px solid rgba(255,255,255,0.2);
+  }
+  .scene-label { text-align: center; font-size: 0.78rem; opacity: 0.85; margin-bottom: 4px; }
+  .grid {
+    display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px;
+    aspect-ratio: 5 / 4;
+  }
+  .cell {
+    background: rgba(15, 32, 58, 0.75); border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: clamp(1.3rem, 5vw, 2rem); cursor: pointer;
+    position: relative; transition: transform 0.12s, background 0.2s, border-color 0.2s;
+    border: 2px solid transparent;
+  }
+  .cell:hover { background: rgba(255,255,255,0.16); }
+  .cell.found {
+    background: rgba(42, 157, 143, 0.45); border-color: #2ec4b6;
+    animation: pop 0.35s ease;
+  }
+  .cell.hint {
+    border-color: #fcbf49; box-shadow: 0 0 12px #fcbf49;
+    animation: pulse 0.8s infinite alternate;
+  }
+  .cell.wrong { animation: shake 0.3s ease; background: rgba(214,40,40,0.45); }
+  @keyframes pop { 50% { transform: scale(1.2); } }
+  @keyframes pulse { to { transform: scale(1.08); } }
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-4px); }
+    75% { transform: translateX(4px); }
+  }
+  .overlay {
+    text-align: center; padding: 24px 12px;
+  }
+  .overlay p { margin: 10px 0 18px; line-height: 1.5; opacity: 0.9; }
+  .hidden { display: none !important; }
+  .msg {
+    text-align: center; min-height: 22px; margin-top: 8px;
+    font-size: 0.9rem; font-weight: bold; color: #fcbf49;
+  }
+</style>
+</head>
+<body>
+<div id="snow-container"></div>
+
+<div class="container">
+  <header>
+    <h1>🎄 Trova le Differenze di Natale 🎅</h1>
+  </header>
+
+  <div id="start-screen" class="overlay">
+    <p>Trova tutte le differenze tra le due scene natalizie in <strong>5 livelli</strong> sempre più divertenti!<br>Hai tempo limitato e 3 aiuti totali. Tocca una casella diversa per segnalarla!</p>
+    <button class="btn-start" id="btn-start">▶️ INIZIA</button>
+  </div>
+
+  <div id="game-screen" class="hidden">
+    <div class="hud">
+      <span>🎯 Livello: <b id="ui-level">1</b>/5</span>
+      <span>🔍 Trovate: <b id="ui-found">0</b>/<b id="ui-total">0</b></span>
+      <span>⏱️ <b id="ui-time">60</b>s</span>
+      <span>⭐ <b id="ui-score">0</b></span>
+    </div>
+
+    <div class="boards">
+      <div class="scene-wrapper">
+        <div class="scene-label">Scena Originale</div>
+        <div class="grid" id="grid-a"></div>
+      </div>
+      <div class="scene-wrapper">
+        <div class="scene-label">Scena con Differenze</div>
+        <div class="grid" id="grid-b"></div>
+      </div>
+    </div>
+
+    <div class="msg" id="ui-msg"></div>
+
+    <div class="controls">
+      <button class="btn-hint" id="btn-hint">💡 Aiuto (<span id="ui-hints">3</span>)</button>
+      <button class="btn-restart" id="btn-restart">🔄 Ricomincia</button>
+    </div>
+  </div>
+
+  <div id="end-screen" class="overlay hidden">
+    <h2 id="end-title">🎉 Buon Natale!</h2>
+    <p id="end-text"></p>
+    <button class="btn-start" id="btn-play-again">🔄 Gioca ancora</button>
+  </div>
+</div>
+
+<script>
+const LEVELS = [
+  {
+    name: "Albero Magico", time: 50,
+    base: ["🎄","⭐","🎁","❄️","🔔","🎅","🦌","🕯️","🧦","🍪","🥛","⛄","🎄","🎀","✨","❄️","🎁","🔔","🍬","🌟"],
+    diffs: [{i:1, e:"🌙"}, {i:5, e:"🤶"}, {i:11, e:"🐧"}]
+  },
+  {
+    name: "Villaggio Innevato", time: 50,
+    base: ["🏠","❄️","⛄","🌲","🛷","🎅","🦌","⭐","🔥","🧦","🎁","🕯️","🌲","🏠","✨","❄️","🎶","🔔","🍪","🌟"],
+    diffs: [{i:0, e:"🏰"}, {i:4, e:"🎿"}, {i:8, e:"❄️"}, {i:17, e:"📯"}]
+  },
+  {
+    name: "Festa di Regali", time: 55,
+    base: ["🎁","🎀","🎄","🎉","🕯️","🍬","🍭","🍪","🥛","🧦","🎅","🤶","🧸","🔔","⭐","✨","🎊","🎁","🎀","❄️"],
+    diffs: [{i:2, e:"🌵"}, {i:6, e:"🍩"}, {i:12, e:"🤖"}, {i:15, e:"💫"}, {i:18, e:"🎈"}]
+  },
+  {
+    name: "Cena della Vigilia", time: 55,
+    base: ["🕯️","🍷","🍗","🥗","🍞","🥧","🍪","🥛","🎄","⭐","✨","🔔","🎁","🎅","🎶","❤️","❄️","☃️","🍇","🍰"],
+    diffs: [{i:1, e:"☕"}, {i:2, e:"🍕"}, {i:5, e:"🧁"}, {i:10, e:"⚡"}, {i:19, e:"🍦"}]
+  },
+  {
+    name: "Notte di Capodanno", time: 60,
+    base: ["🎆","🎇","✨","🥂","🍾","🎅","🦌","🛷","🎄","⭐","🌙","❄️","⛄","🔔","🎶","🎁","🎀","🕰️","🎉","🌟"],
+    diffs: [{i:0, e:"💥"}, {i:3, e:"🧃"}, {i:6, e:"🦄"}, {i:10, e:"☀️"}, {i:17, e:"⌛"}, {i:19, e:"🌠"}]
+  }
+];
+
+let level = 0, score = 0, hints = 3, timeLeft = 0, timer = null, found = new Set(), active = false;
+
+const $ = id => document.getElementById(id);
+const startScreen = $('start-screen'), gameScreen = $('game-screen'), endScreen = $('end-screen');
+const gridA = $('grid-a'), gridB = $('grid-b'), uiMsg = $('ui-msg');
+
+function createSnow() {
+  const box = $('snow-container');
+  for (let i = 0; i < 32; i++) {
+    const f = document.createElement('div');
+    f.className = 'snowflake';
+    f.textContent = Math.random() > 0.3 ? '❄' : '•';
+    f.style.left = Math.random() * 100 + 'vw';
+    f.style.fontSize = (8 + Math.random() * 14) + 'px';
+    f.style.opacity = (0.3 + Math.random() * 0.7).toFixed(2);
+    f.style.animationDuration = (4 + Math.random() * 7) + 's';
+    f.style.animationDelay = (-Math.random() * 10) + 's';
+    box.appendChild(f);
+  }
+}
+
+function showMsg(txt, color = '#fcbf49') {
+  uiMsg.style.color = color;
+  uiMsg.textContent = txt;
+}
+
+function startGame() {
+  level = 0; score = 0; hints = 3;
+  startScreen.classList.add('hidden');
+  endScreen.classList.add('hidden');
+  gameScreen.classList.remove('hidden');
+  loadLevel();
+}
+
+function loadLevel() {
+  clearInterval(timer);
+  found.clear();
+  active = true;
+  const lv = LEVELS[level];
+  timeLeft = lv.time;
+  $('ui-level').textContent = level + 1;
+  $('ui-total').textContent = lv.diffs.length;
+  $('ui-found').textContent = 0;
+  $('ui-time').textContent = timeLeft;
+  $('ui-score').textContent = score;
+  $('ui-hints').textContent = hints;
+  $('btn-hint').disabled = hints <= 0;
+  showMsg(`Livello ${level + 1}: ${lv.name}`);
+
+  gridA.innerHTML = '';
+  gridB.innerHTML = '';
+  const diffMap = new Map(lv.diffs.map(d => [d.i, d.e]));
+
+  lv.base.forEach((emoji, idx) => {
+    const cA = document.createElement('div');
+    cA.className = 'cell';
+    cA.dataset.idx = idx;
+    cA.textContent = emoji;
+    cA.onclick = () => checkCell(idx, cA);
+    gridA.appendChild(cA);
+
+    const cB = document.createElement('div');
+    cB.className = 'cell';
+    cB.dataset.idx = idx;
+    cB.textContent = diffMap.has(idx) ? diffMap.get(idx) : emoji;
+    cB.onclick = () => checkCell(idx, cB);
+    gridB.appendChild(cB);
+  });
+
+  timer = setInterval(() => {
+    if (!active) return;
+    timeLeft--;
+    $('ui-time').textContent = timeLeft;
+    if (timeLeft <= 0) {
+      finishGame(false);
+    }
+  }, 1000);
+}
+
+function checkCell(idx, el) {
+  if (!active || found.has(idx)) return;
+  const lv = LEVELS[level];
+  const isDiff = lv.diffs.some(d => d.i === idx);
+
+  if (isDiff) {
+    found.add(idx);
+    score += 100 + timeLeft * 2;
+    $('ui-score').textContent = score;
+    $('ui-found').textContent = found.size;
+    gridA.children[idx].classList.remove('hint');
+    gridB.children[idx].classList.remove('hint');
+    gridA.children[idx].classList.add('found');
+    gridB.children[idx].classList.add('found');
+    showMsg('✨ Ottimo! Differenza trovata!', '#2ec4b6');
+
+    if (found.size === lv.diffs.length) {
+      active = false;
+      clearInterval(timer);
+      if (level < LEVELS.length - 1) {
+        showMsg('🎉 Livello completato! Prossimo in arrivo...', '#fcbf49');
+        setTimeout(() => { level++; loadLevel(); }, 1200);
+      } else {
+        setTimeout(() => finishGame(true), 700);
+      }
+    }
+  } else {
+    timeLeft = Math.max(0, timeLeft - 3);
+    $('ui-time').textContent = timeLeft;
+    el.classList.add('wrong');
+    setTimeout(() => el.classList.remove('wrong'), 300);
+    showMsg('❌ Non è questa! -3s', '#ff6b6b');
+    if (timeLeft <= 0) finishGame(false);
+  }
+}
+
+function useHint() {
+  if (!active || hints <= 0) return;
+  const remaining = LEVELS[level].diffs.filter(d => !found.has(d.i));
+  if (!remaining.length) return;
+  hints--;
+  $('ui-hints').textContent = hints;
+  $('btn-hint').disabled = hints <= 0;
+  const target = remaining[Math.floor(Math.random() * remaining.length)].i;
+  gridA.children[target].classList.add('hint');
+  gridB.children[target].classList.add('hint');
+  showMsg('💡 Guarda le caselle illuminate!', '#fcbf49');
+}
+
+function finishGame(win) {
+  active = false;
+  clearInterval(timer);
+  gameScreen.classList.add('hidden');
+  endScreen.classList.remove('hidden');
+  $('end-title').textContent = win ? '🏆 Hai vinto! Buon Natale!' : '⏰ Tempo scaduto!';
+  $('end-text').innerHTML = win
+    ? `Hai completato tutti i 5 livelli!<br>Punteggio finale: <strong>${score}</strong> punti.`
+    : `Ti sei fermato al livello ${level + 1}.<br>Punteggio ottenuto: <strong>${score}</strong> punti.`;
+}
+
+$('btn-start').onclick = startGame;
+$('btn-restart').onclick = startGame;
+$('btn-play-again').onclick = startGame;
+$('btn-hint').onclick = useHint;
+createSnow();
+</script>
+</body>
+</html>
